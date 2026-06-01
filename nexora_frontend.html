@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nexora AI Search</title>
+<style>
+body{margin:0;font-family:Arial,sans-serif;background:#121212;color:#fff}
+.header{padding:20px;border-bottom:1px solid #333}
+.search{width:100%;padding:14px;border-radius:10px;border:1px solid #444;background:#1e1e1e;color:#fff}
+.layout{display:flex}
+.sidebar{width:220px;padding:20px;border-right:1px solid #333}
+.main{flex:1;padding:20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}
+.card{background:#222;padding:16px;border-radius:12px}
+.badge{background:#534AB7;padding:4px 8px;border-radius:6px;font-size:12px}
+#suggestions{position:absolute;background:#222;width:calc(100% - 40px);z-index:99}
+.suggestion{padding:10px;cursor:pointer}
+.suggestion:hover{background:#333}
+.chips button{margin:4px;padding:8px 12px;border-radius:20px;background:#222;color:white;border:1px solid #444}
+</style>
+</head>
+<body>
+<div class="header">
+  <div style="position:relative">
+    <input id="searchInput" class="search" placeholder="Search products... try 'cool coffee drink'">
+    <div id="suggestions"></div>
+  </div>
+</div>
+
+<div class="layout">
+  <div class="sidebar">
+    <h3>Categories</h3>
+    <div><input type="radio" name="cat" checked value=""> All</div>
+    <div><input type="radio" name="cat" value="beverages"> Beverages</div>
+    <div><input type="radio" name="cat" value="food"> Food</div>
+    <div><input type="radio" name="cat" value="snacks"> Snacks</div>
+    <div><input type="radio" name="cat" value="health"> Health</div>
+  </div>
+
+  <div class="main">
+    <h2>Products</h2>
+    <div id="loader" hidden>Searching...</div>
+    <div id="productGrid" class="grid"></div>
+
+    <h3>🔥 Trending Searches</h3>
+    <div id="trending" class="chips"></div>
+  </div>
+</div>
+
+<script>
+const API="http://localhost:8000";
+const input=document.getElementById("searchInput");
+const grid=document.getElementById("productGrid");
+const suggestions=document.getElementById("suggestions");
+const loader=document.getElementById("loader");
+
+async function loadProducts(){
+ const r=await fetch(API+"/products");
+ const d=await r.json();
+ render(d.products);
+}
+
+function render(products){
+ grid.innerHTML=products.map(p=>`
+ <div class="card">
+   <div style="font-size:48px">${p.emoji||"🛍️"}</div>
+   <h3>${p.name}</h3>
+   <p>₹${p.price}</p>
+   ${p.match_type?`<span class="badge">${p.match_type}</span>
+   <div>${Math.round((p.confidence||0)*100)}%</div>`:""}
+ </div>`).join("");
+}
+
+let timer;
+input.addEventListener("input",()=>{
+ clearTimeout(timer);
+ timer=setTimeout(()=>{
+   search(input.value);
+   suggest(input.value);
+ },250);
+});
+
+async function search(q){
+ if(!q.trim()){loadProducts();return;}
+ loader.hidden=false;
+ try{
+   const cat=document.querySelector("input[name='cat']:checked").value;
+   const url=`${API}/search?q=${encodeURIComponent(q)}${cat?`&category=${cat}`:""}`;
+   const r=await fetch(url);
+   const d=await r.json();
+   render(d.results);
+ }finally{
+   loader.hidden=true;
+ }
+}
+
+async function suggest(q){
+ if(q.length<2){suggestions.innerHTML="";return;}
+ const r=await fetch(`${API}/suggest?q=${encodeURIComponent(q)}`);
+ const d=await r.json();
+ suggestions.innerHTML=d.suggestions.map(s=>
+ `<div class="suggestion" onclick="pick('${s.text}')">${s.text}</div>`).join("");
+}
+
+function pick(t){
+ input.value=t;
+ suggestions.innerHTML="";
+ search(t);
+}
+
+async function loadTrending(){
+ const r=await fetch(API+"/trending");
+ const d=await r.json();
+ document.getElementById("trending").innerHTML=
+ d.trending.map(t=>`<button onclick="pick('${t.query}')">${t.query}</button>`).join("");
+}
+
+document.querySelectorAll("input[name='cat']").forEach(r=>{
+ r.addEventListener("change",()=>search(input.value));
+});
+
+loadProducts();
+loadTrending();
+</script>
+</body>
+</html>
